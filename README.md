@@ -139,3 +139,7 @@ bun run build          # production bundle → dist/
   call (for scroll) appears.
 - Storage uses `chrome.storage.sync` so toggle preferences travel with your
   Google account. Falls back to local behavior if Chrome Sync is off.
+
+## License
+
+MIT — see [LICENSE](./LICENSE).

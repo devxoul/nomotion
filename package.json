@@ -3,6 +3,7 @@
   "version": "0.4.0",
   "private": true,
   "description": "Chrome extension to disable Notion's slide-change animation and smooth scrolling.",
+  "license": "MIT",
   "type": "module",
   "module": "src/content.ts",
   "scripts": {
