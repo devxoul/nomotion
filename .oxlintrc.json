@@ -17,7 +17,8 @@
   },
   "rules": {
     "no-debugger": "error",
-    "eqeqeq": ["error", "always"]
+    "eqeqeq": ["error", "always"],
+    "no-underscore-dangle": "off"
   },
   "ignorePatterns": ["dist/**", "node_modules/**"]
 }

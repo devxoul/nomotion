@@ -15,7 +15,7 @@ async function clean(): Promise<void> {
 
 async function bundle(): Promise<void> {
   const result = await Bun.build({
-    entrypoints: [join(SRC, 'content.ts')],
+    entrypoints: [join(SRC, 'content.ts'), join(SRC, 'page-world.ts')],
     outdir: DIST,
     target: 'browser',
     format: 'esm',
