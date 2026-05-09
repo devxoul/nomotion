@@ -29,10 +29,19 @@ beforeEach(() => {
   installChromeStub();
 });
 
-function installChromeStub(initial: { enabled?: boolean } = {}): ChromeStub {
-  const value = initial.enabled === undefined ? {} : { notionReduceMotion: initial.enabled };
+function installChromeStub(
+  initial: {
+    reduceMotion?: boolean;
+    disableSmoothScroll?: boolean;
+  } = {},
+): ChromeStub {
+  const value: Record<string, boolean> = {};
+  if (initial.reduceMotion !== undefined) value.notionReduceMotion = initial.reduceMotion;
+  if (initial.disableSmoothScroll !== undefined) {
+    value.notionDisableSmoothScroll = initial.disableSmoothScroll;
+  }
   const stub: ChromeStub = {
-    runtime: { getManifest: () => ({ version: '0.3.0' }) },
+    runtime: { getManifest: () => ({ version: '0.4.0' }) },
     storage: {
       sync: {
         get: mock(() => Promise.resolve(value)),
@@ -59,75 +68,80 @@ async function settle(): Promise<void> {
   await new Promise((r) => setTimeout(r, 0));
 }
 
-function getToggle(): HTMLInputElement {
-  return document.querySelector<HTMLInputElement>('#toggle')!;
+function el<T extends HTMLElement>(sel: string): T {
+  return document.querySelector<T>(sel)!;
 }
 
-function getStatus(): HTMLElement {
-  return document.querySelector<HTMLElement>('#status')!;
-}
-
-test('renders enabled state from storage on init', async () => {
-  installChromeStub({ enabled: true });
+test('renders defaults: motion ON, scroll OFF', async () => {
   loadPopup();
   await settle();
 
-  expect(getToggle().checked).toBe(true);
-  expect(getStatus().textContent).toBe('Slide transitions are suppressed');
+  expect(el<HTMLInputElement>('#toggle-motion').checked).toBe(true);
+  expect(el<HTMLInputElement>('#toggle-scroll').checked).toBe(false);
+  expect(el('#status-motion').textContent).toBe('Slide transitions are suppressed');
+  expect(el('#status-scroll').textContent).toBe('Notion default behavior (off)');
 });
 
-test('renders disabled state from storage', async () => {
-  installChromeStub({ enabled: false });
+test('renders both toggles ON from storage', async () => {
+  installChromeStub({ reduceMotion: true, disableSmoothScroll: true });
   loadPopup();
   await settle();
 
-  expect(getToggle().checked).toBe(false);
-  expect(getStatus().textContent).toBe('Notion default behavior (off)');
+  expect(el<HTMLInputElement>('#toggle-motion').checked).toBe(true);
+  expect(el<HTMLInputElement>('#toggle-scroll').checked).toBe(true);
+  expect(el('#status-scroll').textContent).toBe('Scrolling jumps instantly');
 });
 
-test('defaults to enabled when storage is empty', async () => {
+test('renders both toggles OFF from storage', async () => {
+  installChromeStub({ reduceMotion: false, disableSmoothScroll: false });
   loadPopup();
   await settle();
 
-  expect(getToggle().checked).toBe(true);
+  expect(el<HTMLInputElement>('#toggle-motion').checked).toBe(false);
+  expect(el<HTMLInputElement>('#toggle-scroll').checked).toBe(false);
 });
 
-test('writes to chrome.storage.sync when toggled by user', async () => {
-  installChromeStub({ enabled: true });
+test('toggling motion writes only that key to storage', async () => {
   loadPopup();
   await settle();
 
-  const toggle = getToggle();
-  toggle.checked = false;
-  toggle.dispatchEvent(new Event('change'));
+  const t = el<HTMLInputElement>('#toggle-motion');
+  t.checked = false;
+  t.dispatchEvent(new Event('change'));
 
   expect(chromeStub.storage.sync.set).toHaveBeenCalledWith({ notionReduceMotion: false });
-  expect(getStatus().textContent).toBe('Notion default behavior (off)');
+  expect(el('#status-motion').textContent).toBe('Notion default behavior (off)');
 });
 
-test('reflects external storage changes', async () => {
-  installChromeStub({ enabled: true });
+test('toggling scroll writes only that key to storage', async () => {
   loadPopup();
   await settle();
 
-  const listener = chromeStub.storage.onChanged._listener;
-  listener?.(
+  const t = el<HTMLInputElement>('#toggle-scroll');
+  t.checked = true;
+  t.dispatchEvent(new Event('change'));
+
+  expect(chromeStub.storage.sync.set).toHaveBeenCalledWith({ notionDisableSmoothScroll: true });
+  expect(el('#status-scroll').textContent).toBe('Scrolling jumps instantly');
+});
+
+test('reflects external storage change for either key', async () => {
+  loadPopup();
+  await settle();
+
+  chromeStub.storage.onChanged._listener?.(
     {
-      notionReduceMotion: {
-        newValue: false,
-        oldValue: true,
-      } as chrome.storage.StorageChange,
+      notionDisableSmoothScroll: { newValue: true } as chrome.storage.StorageChange,
     },
     'sync',
   );
 
-  expect(getToggle().checked).toBe(false);
-  expect(getStatus().textContent).toBe('Notion default behavior (off)');
+  expect(el<HTMLInputElement>('#toggle-scroll').checked).toBe(true);
+  expect(el('#status-scroll').textContent).toBe('Scrolling jumps instantly');
 });
 
 test('shows manifest version', async () => {
   loadPopup();
   await settle();
-  const version = document.querySelector('#version');
-  expect(version?.textContent).toBe('v0.3.0');
+  expect(el('#version').textContent).toBe('v0.4.0');
 });

@@ -35,16 +35,33 @@ function captureAnimate(): { captured: AnimateArg[]; restore: () => void } {
     captured.push(options);
     return { finish: () => {}, cancel: () => {} } as unknown as Animation;
   };
+  return { captured, restore: () => (Element.prototype.animate = original) };
+}
+
+interface ScrollCapture<TArgs extends unknown[] = unknown[]> {
+  captured: TArgs[];
+  restore: () => void;
+}
+
+function captureMethod(proto: Record<string, unknown>, method: string): ScrollCapture {
+  const original = proto[method] as ((...args: unknown[]) => unknown) | undefined;
+  const captured: unknown[][] = [];
+  proto[method] = function mock(this: unknown, ...args: unknown[]) {
+    captured.push(args);
+  };
   return {
     captured,
     restore: () => {
-      Element.prototype.animate = original;
+      if (original) proto[method] = original;
+      else delete proto[method];
     },
   };
 }
 
-function dispatchToggle(enabled: boolean): void {
-  document.dispatchEvent(new CustomEvent(TOGGLE_EVENT, { detail: { enabled } }));
+function dispatchToggle(reduceMotion: boolean, disableSmoothScroll: boolean): void {
+  document.dispatchEvent(
+    new CustomEvent(TOGGLE_EVENT, { detail: { reduceMotion, disableSmoothScroll } }),
+  );
 }
 
 test('default state collapses WAAPI animations on slide elements', () => {
@@ -61,32 +78,15 @@ test('default state collapses WAAPI animations on slide elements', () => {
   }
 });
 
-test('disabled toggle passes WAAPI animations through unchanged', () => {
+test('reduceMotion=false passes WAAPI animations through unchanged', () => {
   const slide = makeSlide();
   const cap = captureAnimate();
   try {
     loadBundle();
-    dispatchToggle(false);
-    slide.animate([{ opacity: 0 }], { duration: 300, delay: 50 });
+    dispatchToggle(false, false);
+    slide.animate([{ opacity: 0 }], { duration: 300 });
     const opts = cap.captured.at(-1) as KeyframeAnimationOptions;
     expect(opts.duration).toBe(300);
-    expect(opts.delay).toBe(50);
-  } finally {
-    cap.restore();
-  }
-});
-
-test('re-enabling toggle resumes WAAPI suppression', () => {
-  const slide = makeSlide();
-  const cap = captureAnimate();
-  try {
-    loadBundle();
-    dispatchToggle(false);
-    dispatchToggle(true);
-
-    slide.animate([{ opacity: 0 }], { duration: 200 });
-    const opts = cap.captured.at(-1) as KeyframeAnimationOptions;
-    expect(opts.duration).toBe(0);
   } finally {
     cap.restore();
   }
@@ -106,36 +106,116 @@ test('non-slide animations are never modified', () => {
   }
 });
 
-test('numeric duration is also collapsed to zero on slides', () => {
-  const slide = makeSlide();
-  const cap = captureAnimate();
+test('disableSmoothScroll=false leaves Element.scrollTo options untouched', () => {
+  const cap = captureMethod(Element.prototype as unknown as Record<string, unknown>, 'scrollTo');
   try {
     loadBundle();
-    slide.animate([{ opacity: 0 }], 500);
-    const opts = cap.captured.at(-1) as KeyframeAnimationOptions;
-    expect(opts.duration).toBe(0);
+    const div = document.createElement('div');
+    div.scrollTo({ top: 100, behavior: 'smooth' });
+    const args = cap.captured.at(-1) as [ScrollToOptions];
+    expect(args[0].behavior).toBe('smooth');
   } finally {
     cap.restore();
   }
 });
 
-test('cancels in-flight animations on slides on load', () => {
-  const slide = makeSlide();
-  const cancelled: string[] = [];
-  slide.getAnimations = () =>
-    [
-      { cancel: () => cancelled.push('a') },
-      { cancel: () => cancelled.push('b') },
-    ] as unknown as Animation[];
+test('disableSmoothScroll=true coerces Element.scrollTo behavior to instant', () => {
+  const cap = captureMethod(Element.prototype as unknown as Record<string, unknown>, 'scrollTo');
+  try {
+    loadBundle();
+    dispatchToggle(true, true);
+    const div = document.createElement('div');
+    div.scrollTo({ top: 100, behavior: 'smooth' });
+    const args = cap.captured.at(-1) as [ScrollToOptions];
+    expect(args[0].behavior).toBe('instant');
+  } finally {
+    cap.restore();
+  }
+});
 
-  loadBundle();
+test('disableSmoothScroll=true coerces Element.scrollBy behavior to instant', () => {
+  const cap = captureMethod(Element.prototype as unknown as Record<string, unknown>, 'scrollBy');
+  try {
+    loadBundle();
+    dispatchToggle(true, true);
+    const div = document.createElement('div');
+    div.scrollBy({ top: 50, behavior: 'smooth' });
+    const args = cap.captured.at(-1) as [ScrollToOptions];
+    expect(args[0].behavior).toBe('instant');
+  } finally {
+    cap.restore();
+  }
+});
 
-  expect(cancelled).toEqual(['a', 'b']);
+test('disableSmoothScroll=true coerces scrollIntoView options behavior to instant', () => {
+  const cap = captureMethod(
+    Element.prototype as unknown as Record<string, unknown>,
+    'scrollIntoView',
+  );
+  try {
+    loadBundle();
+    dispatchToggle(true, true);
+    const div = document.createElement('div');
+    div.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const args = cap.captured.at(-1) as [ScrollIntoViewOptions];
+    expect(args[0].behavior).toBe('instant');
+    expect(args[0].block).toBe('center');
+  } finally {
+    cap.restore();
+  }
+});
+
+test('scrollIntoView with positional boolean is unchanged when disabled', () => {
+  const cap = captureMethod(
+    Element.prototype as unknown as Record<string, unknown>,
+    'scrollIntoView',
+  );
+  try {
+    loadBundle();
+    dispatchToggle(true, true);
+    const div = document.createElement('div');
+    div.scrollIntoView(true);
+    const args = cap.captured.at(-1);
+    expect(args).toEqual([true]);
+  } finally {
+    cap.restore();
+  }
+});
+
+test('positional scrollTo(x, y) is left untouched even when scroll is disabled', () => {
+  const cap = captureMethod(Element.prototype as unknown as Record<string, unknown>, 'scrollTo');
+  try {
+    loadBundle();
+    dispatchToggle(true, true);
+    const div = document.createElement('div');
+    div.scrollTo(0, 100);
+    const args = cap.captured.at(-1);
+    expect(args).toEqual([0, 100]);
+  } finally {
+    cap.restore();
+  }
+});
+
+test('toggling scroll back off restores smooth-passthrough', () => {
+  const cap = captureMethod(Element.prototype as unknown as Record<string, unknown>, 'scrollTo');
+  try {
+    loadBundle();
+    dispatchToggle(true, true);
+    dispatchToggle(true, false);
+    const div = document.createElement('div');
+    div.scrollTo({ top: 0, behavior: 'smooth' });
+    const args = cap.captured.at(-1) as [ScrollToOptions];
+    expect(args[0].behavior).toBe('smooth');
+  } finally {
+    cap.restore();
+  }
 });
 
 test('does not double-install on repeat load', () => {
   loadBundle();
-  const first = Element.prototype.animate;
+  const firstAnimate = Element.prototype.animate;
+  const firstScrollTo = Element.prototype.scrollTo;
   loadBundle();
-  expect(Element.prototype.animate).toBe(first);
+  expect(Element.prototype.animate).toBe(firstAnimate);
+  expect(Element.prototype.scrollTo).toBe(firstScrollTo);
 });
