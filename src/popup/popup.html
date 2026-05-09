@@ -8,31 +8,34 @@
   <body>
     <main class="card">
       <header class="header">
-        <div class="title">Reduce slide motion</div>
-        <div class="subtitle">Notion presentation mode</div>
+        <div class="title">Notion presentation tweaks</div>
+        <div class="subtitle">Two independent toggles</div>
       </header>
 
-      <label class="row" for="toggle">
+      <label class="row" for="toggle-motion">
         <span class="row-label">
-          <span class="row-title">Enabled</span>
-          <span class="row-desc" id="status">Loading…</span>
+          <span class="row-title">Reduce slide motion</span>
+          <span class="row-desc" id="status-motion">Loading…</span>
         </span>
         <span class="switch">
-          <input type="checkbox" id="toggle" aria-describedby="status" />
+          <input type="checkbox" id="toggle-motion" aria-describedby="status-motion" />
+          <span class="slider" aria-hidden="true"></span>
+        </span>
+      </label>
+
+      <label class="row" for="toggle-scroll">
+        <span class="row-label">
+          <span class="row-title">Disable smooth scroll</span>
+          <span class="row-desc" id="status-scroll">Loading…</span>
+        </span>
+        <span class="switch">
+          <input type="checkbox" id="toggle-scroll" aria-describedby="status-scroll" />
           <span class="slider" aria-hidden="true"></span>
         </span>
       </label>
 
       <footer class="footer">
-        <a
-          class="link"
-          href="https://github.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          id="repo-link"
-          hidden
-          >Source</a
-        >
+        <span class="footer-note">All Notion pages</span>
         <span class="version" id="version"></span>
       </footer>
     </main>

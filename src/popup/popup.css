@@ -69,6 +69,14 @@ body {
   transition: border-color 0.15s ease;
 }
 
+.row + .row {
+  margin-top: 8px;
+}
+
+.footer-note {
+  font-style: italic;
+}
+
 .row:hover {
   border-color: var(--fg-muted);
 }
