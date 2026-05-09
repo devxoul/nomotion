@@ -2,27 +2,38 @@
   "manifest_version": 3,
   "name": "Notion Presentation: Reduce Motion",
   "short_name": "Notion No Slide Transition",
-  "version": "0.2.0",
-  "description": "Removes the slide-change opacity animation in Notion presentation mode (CSS transitions, CSS animations, and Web Animations API).",
+  "version": "0.3.0",
+  "description": "Toggle the slide-change opacity animation in Notion presentation mode (CSS transitions, CSS animations, and Web Animations API).",
+  "permissions": ["storage"],
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
+  "action": {
+    "default_title": "Notion Presentation: Reduce Motion",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
   "content_scripts": [
     {
       "matches": ["*://*.notion.so/*", "*://*.notion.site/*"],
       "js": ["content.js"],
-      "css": ["content.css"],
       "run_at": "document_start",
       "all_frames": false
-    }
-  ],
-  "web_accessible_resources": [
+    },
     {
-      "resources": ["page-world.js"],
-      "matches": ["*://*.notion.so/*", "*://*.notion.site/*"]
+      "matches": ["*://*.notion.so/*", "*://*.notion.site/*"],
+      "js": ["page-world.js"],
+      "world": "MAIN",
+      "run_at": "document_start",
+      "all_frames": false
     }
   ]
 }
