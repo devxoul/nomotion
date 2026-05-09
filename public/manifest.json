@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Notion Presentation: Reduce Motion",
   "short_name": "Notion No Slide Transition",
-  "version": "0.3.0",
-  "description": "Toggle the slide-change opacity animation in Notion presentation mode (CSS transitions, CSS animations, and Web Animations API).",
+  "version": "0.4.0",
+  "description": "Toggle Notion's slide-change opacity animation and/or smooth scrolling. Targets CSS transitions, CSS animations, Web Animations API, and scroll APIs.",
   "permissions": ["storage"],
   "icons": {
     "16": "icons/icon-16.png",
