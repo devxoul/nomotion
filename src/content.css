@@ -1,19 +1,21 @@
 /*
- * Kill Notion's presentation mode slide transition.
+ * Notion's slide opacity animation has multiple drivers. This stylesheet
+ * neutralises the CSS-transition and CSS-animation paths; `page-world.ts`
+ * neutralises the Web Animations API path that CSS cannot reach.
  *
- * Notion sets `transition: opacity 0.3s` as an inline style on each
- * `[data-slide-index]` slide container. Per CSS cascade rules, an
- * `!important` declaration in a stylesheet overrides a *normal* inline
- * style, so this rule wins without needing JS in the common case.
- *
- * The MutationObserver in `content.ts` is a defensive fallback for the
- * unlikely case where Notion ever ships an inline `!important` transition,
- * or if other transition-driven elements appear in presentation mode.
+ * `transition` is not an inherited property, so the `*` descendant
+ * selector is required when Notion sets an inline transition on a
+ * sub-element rather than the slide container itself.
  */
 
 [data-slide-index],
-[data-slide-index] * {
+[data-slide-index] *,
+[style*='transition'][style*='opacity'] {
   transition: none !important;
+  transition-property: none !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  animation: none !important;
   animation-duration: 0s !important;
   animation-delay: 0s !important;
 }
