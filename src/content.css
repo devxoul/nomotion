@@ -1,0 +1,19 @@
+/*
+ * Kill Notion's presentation mode slide transition.
+ *
+ * Notion sets `transition: opacity 0.3s` as an inline style on each
+ * `[data-slide-index]` slide container. Per CSS cascade rules, an
+ * `!important` declaration in a stylesheet overrides a *normal* inline
+ * style, so this rule wins without needing JS in the common case.
+ *
+ * The MutationObserver in `content.ts` is a defensive fallback for the
+ * unlikely case where Notion ever ships an inline `!important` transition,
+ * or if other transition-driven elements appear in presentation mode.
+ */
+
+[data-slide-index],
+[data-slide-index] * {
+  transition: none !important;
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+}
