@@ -2,112 +2,211 @@ import { beforeEach, expect, mock, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const CONTENT_BUNDLE = join(import.meta.dir, '..', 'dist', 'content.js');
+const BUNDLE = join(import.meta.dir, '..', 'dist', 'content.js');
+const STYLE_ID = '__notion-reduce-motion-style__';
+const TOGGLE_EVENT = '__notion_reduce_motion_toggle__';
+
+interface ChromeStub {
+  storage: {
+    sync: {
+      get: ReturnType<typeof mock>;
+      set: ReturnType<typeof mock>;
+    };
+    onChanged: {
+      addListener: ReturnType<typeof mock>;
+      _listener?: (changes: Record<string, chrome.storage.StorageChange>, area: string) => void;
+    };
+  };
+}
+
+let chromeStub: ChromeStub;
 
 beforeEach(() => {
   document.documentElement.innerHTML = '<head></head><body></body>';
   installChromeStub();
 });
 
-function installChromeStub(getURL?: (path: string) => string): void {
-  (globalThis as unknown as { chrome: unknown }).chrome = {
-    runtime: {
-      getURL: getURL ?? ((path: string) => `chrome-extension://test/${path}`),
+function installChromeStub(initial: { enabled?: boolean } = {}): ChromeStub {
+  const value = initial.enabled === undefined ? {} : { notionReduceMotion: initial.enabled };
+  const stub: ChromeStub = {
+    storage: {
+      sync: {
+        get: mock((_key: string) => Promise.resolve(value)),
+        set: mock((_obj: Record<string, unknown>) => Promise.resolve()),
+      },
+      onChanged: {
+        addListener: mock((cb: ChromeStub['storage']['onChanged']['_listener']) => {
+          stub.storage.onChanged._listener = cb;
+        }),
+      },
     },
   };
-}
-
-function makeSlide(index: number): HTMLElement {
-  const slide = document.createElement('div');
-  slide.setAttribute('aria-hidden', 'false');
-  slide.setAttribute('data-slide-index', String(index));
-  slide.setAttribute(
-    'style',
-    'width: 100%; opacity: 1; position: relative; transition: opacity 0.3s; will-change: opacity;',
-  );
-  return slide;
+  (globalThis as unknown as { chrome: unknown }).chrome = stub;
+  chromeStub = stub;
+  return stub;
 }
 
 function loadBundle(): void {
-  const code = readFileSync(CONTENT_BUNDLE, 'utf8');
+  const code = readFileSync(BUNDLE, 'utf8');
   new Function(code)();
 }
 
-test('strips inline transition from existing slides on load', () => {
-  const slide = makeSlide(68);
-  document.body.appendChild(slide);
+function makeSlide(index: number, withTransition = true): HTMLElement {
+  const slide = document.createElement('div');
+  slide.setAttribute('data-slide-index', String(index));
+  if (withTransition) {
+    slide.setAttribute('style', 'opacity: 1; transition: opacity 0.3s;');
+  }
+  return slide;
+}
 
+function fireStorageChange(enabled: boolean | null): void {
+  const listener = chromeStub.storage.onChanged._listener;
+  if (!listener) throw new Error('no storage listener registered');
+  listener(
+    {
+      notionReduceMotion: { newValue: enabled, oldValue: !enabled } as chrome.storage.StorageChange,
+    },
+    'sync',
+  );
+}
+
+async function settle(): Promise<void> {
+  await new Promise((r) => setTimeout(r, 0));
+}
+
+test('defaults to enabled when storage is empty', async () => {
   loadBundle();
+  await settle();
 
-  const style = slide.getAttribute('style') ?? '';
-  expect(style).not.toContain('transition');
-  expect(style).toContain('opacity: 1');
+  expect(document.getElementById(STYLE_ID)).not.toBeNull();
 });
 
-test('strips transition again when Notion re-applies inline style', async () => {
-  const slide = makeSlide(68);
-  document.body.appendChild(slide);
+test('defaults to enabled when storage throws', async () => {
+  installChromeStub();
+  chromeStub.storage.sync.get = mock(() => Promise.reject(new Error('boom')));
+
   loadBundle();
+  await settle();
 
-  slide.setAttribute('style', 'opacity: 0; transition: opacity 0.3s;');
-  await new Promise((r) => setTimeout(r, 0));
-
-  const style = slide.getAttribute('style') ?? '';
-  expect(style).not.toContain('transition');
-  expect(style).toContain('opacity: 0');
+  expect(document.getElementById(STYLE_ID)).not.toBeNull();
 });
 
-test('strips transition on dynamically inserted slides', async () => {
+test('does not inject style when stored value is false', async () => {
+  installChromeStub({ enabled: false });
   loadBundle();
+  await settle();
 
-  const slide = makeSlide(69);
+  expect(document.getElementById(STYLE_ID)).toBeNull();
+});
+
+test('injects a single <style> with !important transition rules', async () => {
+  loadBundle();
+  await settle();
+
+  const style = document.getElementById(STYLE_ID);
+  expect(style).not.toBeNull();
+  expect(style?.tagName).toBe('STYLE');
+  expect(style?.textContent).toContain('transition: none !important');
+  expect(style?.textContent).toContain('animation: none !important');
+});
+
+test('strips inline transition from existing slides when enabled', async () => {
+  const slide = makeSlide(1);
   document.body.appendChild(slide);
-  await new Promise((r) => setTimeout(r, 0));
+  loadBundle();
+  await settle();
 
   expect(slide.getAttribute('style') ?? '').not.toContain('transition');
 });
 
-test('removes style attribute when transition was the only declaration', () => {
-  const slide = document.createElement('div');
-  slide.setAttribute('data-slide-index', '70');
-  slide.setAttribute('style', 'transition: opacity 0.3s;');
+test('does not strip inline transition when disabled', async () => {
+  installChromeStub({ enabled: false });
+  const slide = makeSlide(1);
   document.body.appendChild(slide);
-
   loadBundle();
+  await settle();
 
-  const style = slide.getAttribute('style');
-  expect(style === null || style === '' || style === ';').toBe(true);
+  expect(slide.getAttribute('style')).toContain('transition: opacity 0.3s');
 });
 
-test('does not modify elements without [data-slide-index]', () => {
-  const other = document.createElement('div');
-  other.setAttribute('style', 'transition: opacity 0.3s;');
-  document.body.appendChild(other);
+test('dispatches toggle CustomEvent with current state on boot', async () => {
+  const events: boolean[] = [];
+  document.addEventListener(TOGGLE_EVENT, ((e: Event) => {
+    events.push((e as CustomEvent<{ enabled: boolean }>).detail.enabled);
+  }) as EventListener);
 
   loadBundle();
+  await settle();
 
-  expect(other.getAttribute('style')).toContain('transition: opacity 0.3s');
+  expect(events).toEqual([true]);
 });
 
-test('injects page-world script with chrome.runtime.getURL', () => {
-  const appended: HTMLScriptElement[] = [];
-  const origAppend = HTMLHeadElement.prototype.appendChild;
-  HTMLHeadElement.prototype.appendChild = function tracked<T extends Node>(node: T): T {
-    if (node instanceof HTMLScriptElement) appended.push(node);
-    return origAppend.call(this, node) as T;
-  };
+test('dispatches toggle event with false when stored value is false', async () => {
+  installChromeStub({ enabled: false });
+  const events: boolean[] = [];
+  document.addEventListener(TOGGLE_EVENT, ((e: Event) => {
+    events.push((e as CustomEvent<{ enabled: boolean }>).detail.enabled);
+  }) as EventListener);
 
-  const getURL = mock((path: string) => `chrome-extension://test/${path}`);
-  installChromeStub(getURL);
+  loadBundle();
+  await settle();
 
-  try {
-    loadBundle();
-  } finally {
-    HTMLHeadElement.prototype.appendChild = origAppend;
-  }
+  expect(events).toEqual([false]);
+});
 
-  expect(getURL).toHaveBeenCalledWith('page-world.js');
-  expect(appended.length).toBe(1);
-  expect(appended[0]?.getAttribute('src')).toBe('chrome-extension://test/page-world.js');
-  expect(appended[0]?.async).toBe(false);
+test('reacts to storage change: removes style and re-strips inline behavior', async () => {
+  const slide = makeSlide(1);
+  document.body.appendChild(slide);
+  loadBundle();
+  await settle();
+  expect(document.getElementById(STYLE_ID)).not.toBeNull();
+
+  fireStorageChange(false);
+  await settle();
+  expect(document.getElementById(STYLE_ID)).toBeNull();
+
+  const reborn = makeSlide(2);
+  document.body.appendChild(reborn);
+  await settle();
+  expect(reborn.getAttribute('style')).toContain('transition: opacity 0.3s');
+});
+
+test('reacts to storage change: re-enables style after being disabled', async () => {
+  installChromeStub({ enabled: false });
+  loadBundle();
+  await settle();
+  expect(document.getElementById(STYLE_ID)).toBeNull();
+
+  fireStorageChange(true);
+  await settle();
+  expect(document.getElementById(STYLE_ID)).not.toBeNull();
+});
+
+test('storage change to null falls back to default (enabled)', async () => {
+  installChromeStub({ enabled: false });
+  loadBundle();
+  await settle();
+
+  fireStorageChange(null);
+  await settle();
+  expect(document.getElementById(STYLE_ID)).not.toBeNull();
+});
+
+test('ignores non-sync storage area changes', async () => {
+  installChromeStub({ enabled: true });
+  loadBundle();
+  await settle();
+  expect(document.getElementById(STYLE_ID)).not.toBeNull();
+
+  const listener = chromeStub.storage.onChanged._listener;
+  listener?.(
+    {
+      notionReduceMotion: { newValue: false } as chrome.storage.StorageChange,
+    },
+    'local',
+  );
+  await settle();
+
+  expect(document.getElementById(STYLE_ID)).not.toBeNull();
 });
