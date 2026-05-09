@@ -1,6 +1,7 @@
-# Notion Presentation: Reduce Motion
+# nomotion
 
-A Chrome extension with two independent toggles for Notion:
+A Chrome extension that disables Notion's slide-change animation and smooth
+scrolling. Two independent toggles in the toolbar popup:
 
 | Toggle                    | Default | What it does                                                       |
 | ------------------------- | ------- | ------------------------------------------------------------------ |
