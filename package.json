@@ -1,0 +1,27 @@
+{
+  "name": "notion-presentation-reduce-motion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome extension that removes Notion presentation mode opacity transition on slide change.",
+  "type": "module",
+  "module": "src/content.ts",
+  "scripts": {
+    "dev": "bun --watch build.ts",
+    "build": "NODE_ENV=production bun build.ts",
+    "clean": "rm -rf dist",
+    "typecheck": "tsgo --noEmit",
+    "test": "bun test",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "oxfmt --check .",
+    "format:fix": "oxfmt ."
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "^20.9.0",
+    "@types/bun": "latest",
+    "@typescript/native-preview": "latest",
+    "chrome-types": "latest",
+    "oxfmt": "latest",
+    "oxlint": "latest"
+  }
+}
