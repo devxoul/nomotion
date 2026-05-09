@@ -22,7 +22,7 @@ import {
   type ToggleState,
 } from './shared.ts';
 
-const FLAG = '__notionReduceMotionInstalled';
+const FLAG = '__nomotionInstalled';
 
 (() => {
   const win = window as unknown as Record<string, unknown>;

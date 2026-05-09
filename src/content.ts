@@ -24,8 +24,8 @@ import {
 } from './shared.ts';
 import type { ToggleEventDetail, ToggleState } from './shared.ts';
 
-const MOTION_STYLE_ID = '__notion-reduce-motion-style__';
-const SCROLL_STYLE_ID = '__notion-disable-smooth-scroll-style__';
+const MOTION_STYLE_ID = '__nomotion-motion-style__';
+const SCROLL_STYLE_ID = '__nomotion-scroll-style__';
 const TRANSITION_RE = /(^|;)\s*transition[^:]*:[^;]*;?/gi;
 
 const MOTION_RULES = `
