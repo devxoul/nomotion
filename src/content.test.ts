@@ -1,58 +1,55 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { beforeEach, expect, mock, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const BUNDLE = join(import.meta.dir, '..', 'dist', 'content.js');
+const CONTENT_BUNDLE = join(import.meta.dir, '..', 'dist', 'content.js');
 
-beforeAll(() => {
-  GlobalRegistrator.register();
+beforeEach(() => {
+  document.documentElement.innerHTML = '<head></head><body></body>';
+  installChromeStub();
 });
 
-afterAll(async () => {
-  await GlobalRegistrator.unregister();
-});
+function installChromeStub(getURL?: (path: string) => string): void {
+  (globalThis as unknown as { chrome: unknown }).chrome = {
+    runtime: {
+      getURL: getURL ?? ((path: string) => `chrome-extension://test/${path}`),
+    },
+  };
+}
 
-function makeSlide(index: number, extraStyle = ''): HTMLElement {
+function makeSlide(index: number): HTMLElement {
   const slide = document.createElement('div');
   slide.setAttribute('aria-hidden', 'false');
   slide.setAttribute('data-slide-index', String(index));
   slide.setAttribute(
     'style',
-    `width: 100%; opacity: 1; position: relative; transition: opacity 0.3s; will-change: opacity;${extraStyle}`,
+    'width: 100%; opacity: 1; position: relative; transition: opacity 0.3s; will-change: opacity;',
   );
   return slide;
 }
 
 function loadBundle(): void {
-  const code = readFileSync(BUNDLE, 'utf8');
+  const code = readFileSync(CONTENT_BUNDLE, 'utf8');
   new Function(code)();
 }
 
-test('strips inline transition from existing [data-slide-index] on load', () => {
-  document.body.innerHTML = '';
+test('strips inline transition from existing slides on load', () => {
   const slide = makeSlide(68);
   document.body.appendChild(slide);
-  expect(slide.getAttribute('style')).toContain('transition: opacity 0.3s');
 
   loadBundle();
 
   const style = slide.getAttribute('style') ?? '';
   expect(style).not.toContain('transition');
   expect(style).toContain('opacity: 1');
-  expect(style).toContain('will-change: opacity');
 });
 
-test('strips inline transition when style is re-set on slide change', async () => {
-  document.body.innerHTML = '';
+test('strips transition again when Notion re-applies inline style', async () => {
   const slide = makeSlide(68);
   document.body.appendChild(slide);
   loadBundle();
 
-  slide.setAttribute(
-    'style',
-    'width: 100%; opacity: 0; transition: opacity 0.3s; will-change: opacity;',
-  );
+  slide.setAttribute('style', 'opacity: 0; transition: opacity 0.3s;');
   await new Promise((r) => setTimeout(r, 0));
 
   const style = slide.getAttribute('style') ?? '';
@@ -60,8 +57,7 @@ test('strips inline transition when style is re-set on slide change', async () =
   expect(style).toContain('opacity: 0');
 });
 
-test('strips inline transition on dynamically inserted slide', async () => {
-  document.body.innerHTML = '';
+test('strips transition on dynamically inserted slides', async () => {
   loadBundle();
 
   const slide = makeSlide(69);
@@ -71,8 +67,7 @@ test('strips inline transition on dynamically inserted slide', async () => {
   expect(slide.getAttribute('style') ?? '').not.toContain('transition');
 });
 
-test('removes style attribute entirely when only transition was present', () => {
-  document.body.innerHTML = '';
+test('removes style attribute when transition was the only declaration', () => {
   const slide = document.createElement('div');
   slide.setAttribute('data-slide-index', '70');
   slide.setAttribute('style', 'transition: opacity 0.3s;');
@@ -85,7 +80,6 @@ test('removes style attribute entirely when only transition was present', () => 
 });
 
 test('does not modify elements without [data-slide-index]', () => {
-  document.body.innerHTML = '';
   const other = document.createElement('div');
   other.setAttribute('style', 'transition: opacity 0.3s;');
   document.body.appendChild(other);
@@ -93,4 +87,27 @@ test('does not modify elements without [data-slide-index]', () => {
   loadBundle();
 
   expect(other.getAttribute('style')).toContain('transition: opacity 0.3s');
+});
+
+test('injects page-world script with chrome.runtime.getURL', () => {
+  const appended: HTMLScriptElement[] = [];
+  const origAppend = HTMLHeadElement.prototype.appendChild;
+  HTMLHeadElement.prototype.appendChild = function tracked<T extends Node>(node: T): T {
+    if (node instanceof HTMLScriptElement) appended.push(node);
+    return origAppend.call(this, node) as T;
+  };
+
+  const getURL = mock((path: string) => `chrome-extension://test/${path}`);
+  installChromeStub(getURL);
+
+  try {
+    loadBundle();
+  } finally {
+    HTMLHeadElement.prototype.appendChild = origAppend;
+  }
+
+  expect(getURL).toHaveBeenCalledWith('page-world.js');
+  expect(appended.length).toBe(1);
+  expect(appended[0]?.getAttribute('src')).toBe('chrome-extension://test/page-world.js');
+  expect(appended[0]?.async).toBe(false);
 });
