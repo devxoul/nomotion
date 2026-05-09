@@ -1,19 +1,27 @@
 /*
- * MAIN-world script (declared in manifest with `world: "MAIN"`). Patches
- * `Element.prototype.animate` so Web Animations API tweens on slide
- * elements collapse to zero duration. Native prototypes seen by Notion's
- * React code can only be patched from this world; the isolated content
- * script reaches us via a CustomEvent on `document`.
+ * MAIN-world script. Owns two independently toggleable patches:
  *
- * The patch is toggleable: when the user disables the extension we
- * restore the original `animate` so cached references made AFTER
- * restoration get the real implementation. References cached BEFORE
- * restoration retain our wrapper, so the patched function checks the
- * `enabled` flag every call rather than relying on prototype identity.
+ *   - reduceMotion: wraps Element.prototype.animate so WAAPI tweens on
+ *     slide elements collapse to duration: 0.
+ *   - disableSmoothScroll: wraps Element/Window scrollTo, scrollBy, and
+ *     scrollIntoView so any options-object form is coerced to
+ *     `behavior: 'instant'`. Calls without an options object inherit
+ *     scroll-behavior from CSS (the content script forces it to `auto`).
+ *
+ * Both wrappers stay installed for the lifetime of the page and gate
+ * their behaviour on the `state` flags rather than swapping prototypes
+ * back. References Notion's React code captured before disabling still
+ * honour the off state, which prototype-restoration cannot guarantee.
  */
 
-const TOGGLE_EVENT = '__notion_reduce_motion_toggle__';
-const SLIDE_SELECTOR = '[data-slide-index]';
+import {
+  DEFAULT_STATE,
+  SLIDE_SELECTOR,
+  TOGGLE_EVENT,
+  type ToggleEventDetail,
+  type ToggleState,
+} from './shared.ts';
+
 const FLAG = '__notionReduceMotionInstalled';
 
 (() => {
@@ -21,11 +29,12 @@ const FLAG = '__notionReduceMotionInstalled';
   if (win[FLAG]) return;
   win[FLAG] = true;
 
-  let enabled = true;
+  const state: ToggleState = { ...DEFAULT_STATE };
   let scheduledCancel = false;
   let observer: MutationObserver | null = null;
 
   patchAnimate();
+  patchScrollMethods();
   document.addEventListener(TOGGLE_EVENT, onToggle as EventListener);
 
   if (document.readyState === 'loading') {
@@ -34,10 +43,16 @@ const FLAG = '__notionReduceMotionInstalled';
     startObserver();
   }
 
-  function onToggle(event: CustomEvent<{ enabled?: unknown }>): void {
-    const next = typeof event.detail?.enabled === 'boolean' ? event.detail.enabled : true;
-    enabled = next;
-    if (next) {
+  function onToggle(event: CustomEvent<Partial<ToggleEventDetail>>): void {
+    const detail = event.detail ?? {};
+    state.reduceMotion =
+      typeof detail.reduceMotion === 'boolean' ? detail.reduceMotion : DEFAULT_STATE.reduceMotion;
+    state.disableSmoothScroll =
+      typeof detail.disableSmoothScroll === 'boolean'
+        ? detail.disableSmoothScroll
+        : DEFAULT_STATE.disableSmoothScroll;
+
+    if (state.reduceMotion) {
       cancelSlideAnimations();
       ensureObserver();
     } else {
@@ -53,7 +68,7 @@ const FLAG = '__notionReduceMotionInstalled';
       keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
       options?: number | KeyframeAnimationOptions,
     ): Animation {
-      if (!enabled || !isSlideRelated(this)) {
+      if (!state.reduceMotion || !isSlideRelated(this)) {
         return originalAnimate.call(this, keyframes, options);
       }
       const animation = originalAnimate.call(this, keyframes, zeroTiming(options));
@@ -70,15 +85,69 @@ const FLAG = '__notionReduceMotionInstalled';
     };
   }
 
+  function patchScrollMethods(): void {
+    patchScrollOnPrototype(
+      Element.prototype as unknown as Record<string, unknown>,
+      'scrollTo',
+      'options',
+    );
+    patchScrollOnPrototype(
+      Element.prototype as unknown as Record<string, unknown>,
+      'scrollBy',
+      'options',
+    );
+    patchScrollOnPrototype(
+      Element.prototype as unknown as Record<string, unknown>,
+      'scrollIntoView',
+      'intoView',
+    );
+    patchScrollOnInstance(window, 'scrollTo');
+    patchScrollOnInstance(window, 'scrollBy');
+  }
+
+  type ArgKind = 'options' | 'intoView';
+
+  function patchScrollOnPrototype(
+    proto: Record<string, unknown>,
+    method: string,
+    kind: ArgKind,
+  ): void {
+    const original = proto[method] as ((...args: unknown[]) => unknown) | undefined;
+    if (typeof original !== 'function') return;
+    proto[method] = function patched(this: unknown, ...args: unknown[]) {
+      if (state.disableSmoothScroll) coerceArgs(args, kind);
+      return Reflect.apply(original, this, args);
+    };
+  }
+
+  function patchScrollOnInstance(target: Window, method: 'scrollTo' | 'scrollBy'): void {
+    const original = target[method] as ((...args: unknown[]) => unknown) | undefined;
+    if (typeof original !== 'function') return;
+    target[method] = function patched(...args: unknown[]) {
+      if (state.disableSmoothScroll) coerceArgs(args, 'options');
+      return Reflect.apply(original, target, args);
+    } as typeof target.scrollTo;
+  }
+
+  function coerceArgs(args: unknown[], kind: ArgKind): void {
+    if (args.length === 0) return;
+    const first = args[0];
+    if (kind === 'intoView' && typeof first === 'boolean') return;
+    if (typeof first !== 'object' || first === null) return;
+    (first as ScrollOptions).behavior = 'instant';
+  }
+
   function startObserver(): void {
-    cancelSlideAnimations();
+    if (state.reduceMotion) {
+      cancelSlideAnimations();
+    }
     ensureObserver();
   }
 
   function ensureObserver(): void {
-    if (observer) return;
+    if (!state.reduceMotion || observer) return;
     observer = new MutationObserver((mutations) => {
-      if (!enabled) return;
+      if (!state.reduceMotion) return;
       for (const m of mutations) {
         if (m.type === 'attributes' && m.target instanceof Element && isSlideRelated(m.target)) {
           scheduleCancel();

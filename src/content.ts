@@ -1,25 +1,34 @@
 /*
- * Content script (isolated world). Owns the user-toggleable layers:
+ * Content script (isolated world). Owns the user-toggleable layers and
+ * forwards the full toggle state to page-world.ts via a CustomEvent on
+ * `document`. Two independent toggles, both stored in chrome.storage.sync:
  *
- *   - Layer 1: a runtime-injected <style> element with !important rules
- *     killing CSS transitions/animations on slide elements. Removed when
- *     the toggle is off.
- *   - Layer 3: a MutationObserver that scrubs inline `transition` from
- *     [data-slide-index] elements rewritten by Notion's React tree.
- *     Disconnected when the toggle is off.
+ *   - reduceMotion (default ON):  kills CSS + WAAPI animations on slides.
+ *   - disableSmoothScroll (default OFF): forces scroll-behavior: auto and
+ *     instructs page-world.ts to coerce scroll API calls to behavior:
+ *     'instant'.
  *
- * Layer 2 (Web Animations API patch) lives in `page-world.ts` which runs
- * in the page's MAIN world. We notify it via a CustomEvent on `document`
- * because the isolated world cannot reach page JS prototypes.
+ * Each toggle owns one runtime-injected <style> element and (for motion)
+ * one MutationObserver. The Web Animations API patch lives in the page
+ * world because the isolated world cannot see Notion's prototype.
  */
 
-import { DEFAULT_ENABLED, SLIDE_SELECTOR, STORAGE_KEY, TOGGLE_EVENT } from './shared.ts';
-import type { ToggleEventDetail } from './shared.ts';
+import {
+  DEFAULT_STATE,
+  DISABLE_SMOOTH_SCROLL_DEFAULT,
+  DISABLE_SMOOTH_SCROLL_KEY,
+  REDUCE_MOTION_DEFAULT,
+  REDUCE_MOTION_KEY,
+  SLIDE_SELECTOR,
+  TOGGLE_EVENT,
+} from './shared.ts';
+import type { ToggleEventDetail, ToggleState } from './shared.ts';
 
-const STYLE_ID = '__notion-reduce-motion-style__';
+const MOTION_STYLE_ID = '__notion-reduce-motion-style__';
+const SCROLL_STYLE_ID = '__notion-disable-smooth-scroll-style__';
 const TRANSITION_RE = /(^|;)\s*transition[^:]*:[^;]*;?/gi;
 
-const STYLE_RULES = `
+const MOTION_RULES = `
 [data-slide-index],
 [data-slide-index] *,
 [style*='transition'][style*='opacity'] {
@@ -33,46 +42,87 @@ const STYLE_RULES = `
 }
 `;
 
+const SCROLL_RULES = `
+html,
+body,
+[class*='notion-scroller'],
+[style*='overflow: auto'],
+[style*='overflow-y: auto'],
+[style*='overflow-x: auto'],
+[style*='overflow:auto'],
+[style*='overflow-y:auto'],
+[style*='overflow-x:auto'] {
+  scroll-behavior: auto !important;
+}
+`;
+
 let scrubberObserver: MutationObserver | null = null;
+const currentState: ToggleState = { ...DEFAULT_STATE };
 
 void boot();
 
 async function boot(): Promise<void> {
-  const initial = await readEnabled();
-  applyEnabled(initial);
+  const initial = await readState();
+  applyState(initial);
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'sync') return;
-    const change = changes[STORAGE_KEY];
-    if (!change) return;
-    const next = typeof change.newValue === 'boolean' ? change.newValue : DEFAULT_ENABLED;
-    applyEnabled(next);
+
+    let dirty = false;
+    if (REDUCE_MOTION_KEY in changes) {
+      currentState.reduceMotion = readBoolean(changes[REDUCE_MOTION_KEY], REDUCE_MOTION_DEFAULT);
+      dirty = true;
+    }
+    if (DISABLE_SMOOTH_SCROLL_KEY in changes) {
+      currentState.disableSmoothScroll = readBoolean(
+        changes[DISABLE_SMOOTH_SCROLL_KEY],
+        DISABLE_SMOOTH_SCROLL_DEFAULT,
+      );
+      dirty = true;
+    }
+    if (dirty) applyState(currentState);
   });
 }
 
-async function readEnabled(): Promise<boolean> {
+async function readState(): Promise<ToggleState> {
   try {
-    const result = await chrome.storage.sync.get(STORAGE_KEY);
-    const value = result[STORAGE_KEY];
-    return typeof value === 'boolean' ? value : DEFAULT_ENABLED;
+    const result = await chrome.storage.sync.get([REDUCE_MOTION_KEY, DISABLE_SMOOTH_SCROLL_KEY]);
+    return {
+      reduceMotion: readValue(result[REDUCE_MOTION_KEY], REDUCE_MOTION_DEFAULT),
+      disableSmoothScroll: readValue(
+        result[DISABLE_SMOOTH_SCROLL_KEY],
+        DISABLE_SMOOTH_SCROLL_DEFAULT,
+      ),
+    };
   } catch {
-    return DEFAULT_ENABLED;
+    return { ...DEFAULT_STATE };
   }
 }
 
-function applyEnabled(enabled: boolean): void {
-  setStyleEnabled(enabled);
-  setScrubberEnabled(enabled);
-  notifyPageWorld(enabled);
+function readBoolean(change: chrome.storage.StorageChange | undefined, fallback: boolean): boolean {
+  return readValue(change?.newValue, fallback);
 }
 
-function setStyleEnabled(enabled: boolean): void {
-  const existing = document.getElementById(STYLE_ID);
+function readValue(raw: unknown, fallback: boolean): boolean {
+  return typeof raw === 'boolean' ? raw : fallback;
+}
+
+function applyState(state: ToggleState): void {
+  currentState.reduceMotion = state.reduceMotion;
+  currentState.disableSmoothScroll = state.disableSmoothScroll;
+  setStyle(MOTION_STYLE_ID, MOTION_RULES, state.reduceMotion);
+  setStyle(SCROLL_STYLE_ID, SCROLL_RULES, state.disableSmoothScroll);
+  setScrubberEnabled(state.reduceMotion);
+  notifyPageWorld(state);
+}
+
+function setStyle(id: string, css: string, enabled: boolean): void {
+  const existing = document.getElementById(id);
   if (enabled) {
     if (existing) return;
     const style = document.createElement('style');
-    style.id = STYLE_ID;
-    style.textContent = STYLE_RULES;
+    style.id = id;
+    style.textContent = css;
     (document.head ?? document.documentElement).appendChild(style);
   } else {
     existing?.remove();
@@ -96,8 +146,8 @@ function setScrubberEnabled(enabled: boolean): void {
   }
 }
 
-function notifyPageWorld(enabled: boolean): void {
-  const detail: ToggleEventDetail = { enabled };
+function notifyPageWorld(state: ToggleState): void {
+  const detail: ToggleEventDetail = state;
   document.dispatchEvent(new CustomEvent(TOGGLE_EVENT, { detail }));
 }
 
