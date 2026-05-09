@@ -1,7 +1,7 @@
-import { afterAll, beforeAll } from 'bun:test';
+import { afterEach, beforeEach } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 
-beforeAll(() => {
+beforeEach(() => {
   GlobalRegistrator.register({
     settings: {
       handleDisabledFileLoadingAsSuccess: true,
@@ -10,6 +10,6 @@ beforeAll(() => {
   });
 });
 
-afterAll(async () => {
+afterEach(async () => {
   await GlobalRegistrator.unregister();
 });

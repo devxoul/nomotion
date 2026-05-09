@@ -15,7 +15,11 @@ async function clean(): Promise<void> {
 
 async function bundle(): Promise<void> {
   const result = await Bun.build({
-    entrypoints: [join(SRC, 'content.ts'), join(SRC, 'page-world.ts')],
+    entrypoints: [
+      join(SRC, 'content.ts'),
+      join(SRC, 'page-world.ts'),
+      join(SRC, 'popup', 'popup.ts'),
+    ],
     outdir: DIST,
     target: 'browser',
     format: 'esm',
@@ -33,7 +37,8 @@ async function bundle(): Promise<void> {
 
 async function copyStatic(): Promise<void> {
   await cp(PUBLIC_DIR, DIST, { recursive: true });
-  await cp(join(SRC, 'content.css'), join(DIST, 'content.css'));
+  await cp(join(SRC, 'popup', 'popup.html'), join(DIST, 'popup.html'));
+  await cp(join(SRC, 'popup', 'popup.css'), join(DIST, 'popup.css'));
 }
 
 async function main(): Promise<void> {
