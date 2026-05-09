@@ -1,8 +1,8 @@
 {
-  "name": "notion-presentation-reduce-motion",
-  "version": "0.1.0",
+  "name": "nomotion",
+  "version": "0.4.0",
   "private": true,
-  "description": "Chrome extension that removes Notion presentation mode opacity transition on slide change.",
+  "description": "Chrome extension to disable Notion's slide-change animation and smooth scrolling.",
   "type": "module",
   "module": "src/content.ts",
   "scripts": {

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "notion-presentation-reduce-motion",
+      "name": "nomotion",
       "devDependencies": {
         "@happy-dom/global-registrator": "^20.9.0",
         "@types/bun": "latest",
