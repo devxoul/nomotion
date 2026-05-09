@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const BUNDLE = join(import.meta.dir, '..', 'dist', 'content.js');
-const MOTION_STYLE_ID = '__notion-reduce-motion-style__';
-const SCROLL_STYLE_ID = '__notion-disable-smooth-scroll-style__';
-const TOGGLE_EVENT = '__notion_reduce_motion_toggle__';
+const MOTION_STYLE_ID = '__nomotion-motion-style__';
+const SCROLL_STYLE_ID = '__nomotion-scroll-style__';
+const TOGGLE_EVENT = '__nomotion_toggle__';
 
 interface ChromeStub {
   storage: {
@@ -34,9 +34,9 @@ function installChromeStub(
   } = {},
 ): ChromeStub {
   const value: Record<string, boolean> = {};
-  if (initial.reduceMotion !== undefined) value.notionReduceMotion = initial.reduceMotion;
+  if (initial.reduceMotion !== undefined) value.nomotionReduceMotion = initial.reduceMotion;
   if (initial.disableSmoothScroll !== undefined) {
-    value.notionDisableSmoothScroll = initial.disableSmoothScroll;
+    value.nomotionDisableSmoothScroll = initial.disableSmoothScroll;
   }
   const stub: ChromeStub = {
     storage: {
@@ -71,7 +71,7 @@ function makeSlide(index: number, withTransition = true): HTMLElement {
 }
 
 function fireStorageChange(
-  changes: Partial<Record<'notionReduceMotion' | 'notionDisableSmoothScroll', boolean | null>>,
+  changes: Partial<Record<'nomotionReduceMotion' | 'nomotionDisableSmoothScroll', boolean | null>>,
 ): void {
   const listener = chromeStub.storage.onChanged._listener;
   if (!listener) throw new Error('no listener');
@@ -185,7 +185,7 @@ test('storage change to scroll=true injects scroll style without touching motion
   expect(document.getElementById(MOTION_STYLE_ID)).not.toBeNull();
   expect(document.getElementById(SCROLL_STYLE_ID)).toBeNull();
 
-  fireStorageChange({ notionDisableSmoothScroll: true });
+  fireStorageChange({ nomotionDisableSmoothScroll: true });
   await settle();
 
   expect(document.getElementById(MOTION_STYLE_ID)).not.toBeNull();
@@ -199,7 +199,7 @@ test('storage change to motion=false removes motion style without touching scrol
   expect(document.getElementById(MOTION_STYLE_ID)).not.toBeNull();
   expect(document.getElementById(SCROLL_STYLE_ID)).not.toBeNull();
 
-  fireStorageChange({ notionReduceMotion: false });
+  fireStorageChange({ nomotionReduceMotion: false });
   await settle();
 
   expect(document.getElementById(MOTION_STYLE_ID)).toBeNull();
@@ -211,7 +211,7 @@ test('storage change to null falls back to defaults', async () => {
   loadBundle();
   await settle();
 
-  fireStorageChange({ notionReduceMotion: null, notionDisableSmoothScroll: null });
+  fireStorageChange({ nomotionReduceMotion: null, nomotionDisableSmoothScroll: null });
   await settle();
 
   expect(document.getElementById(MOTION_STYLE_ID)).not.toBeNull();
@@ -224,7 +224,7 @@ test('storage change re-dispatches CustomEvent with updated state', async () => 
   await settle();
 
   const events = captureToggleEvents();
-  fireStorageChange({ notionDisableSmoothScroll: true });
+  fireStorageChange({ nomotionDisableSmoothScroll: true });
   await settle();
 
   expect(events).toEqual([[true, true]]);
@@ -237,7 +237,7 @@ test('ignores non-sync area changes', async () => {
 
   chromeStub.storage.onChanged._listener?.(
     {
-      notionReduceMotion: { newValue: false } as chrome.storage.StorageChange,
+      nomotionReduceMotion: { newValue: false } as chrome.storage.StorageChange,
     },
     'local',
   );

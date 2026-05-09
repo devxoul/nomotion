@@ -36,9 +36,9 @@ function installChromeStub(
   } = {},
 ): ChromeStub {
   const value: Record<string, boolean> = {};
-  if (initial.reduceMotion !== undefined) value.notionReduceMotion = initial.reduceMotion;
+  if (initial.reduceMotion !== undefined) value.nomotionReduceMotion = initial.reduceMotion;
   if (initial.disableSmoothScroll !== undefined) {
-    value.notionDisableSmoothScroll = initial.disableSmoothScroll;
+    value.nomotionDisableSmoothScroll = initial.disableSmoothScroll;
   }
   const stub: ChromeStub = {
     runtime: { getManifest: () => ({ version: '0.4.0' }) },
@@ -109,7 +109,7 @@ test('toggling motion writes only that key to storage', async () => {
   t.checked = false;
   t.dispatchEvent(new Event('change'));
 
-  expect(chromeStub.storage.sync.set).toHaveBeenCalledWith({ notionReduceMotion: false });
+  expect(chromeStub.storage.sync.set).toHaveBeenCalledWith({ nomotionReduceMotion: false });
   expect(el('#status-motion').textContent).toBe('Notion default behavior (off)');
 });
 
@@ -121,7 +121,7 @@ test('toggling scroll writes only that key to storage', async () => {
   t.checked = true;
   t.dispatchEvent(new Event('change'));
 
-  expect(chromeStub.storage.sync.set).toHaveBeenCalledWith({ notionDisableSmoothScroll: true });
+  expect(chromeStub.storage.sync.set).toHaveBeenCalledWith({ nomotionDisableSmoothScroll: true });
   expect(el('#status-scroll').textContent).toBe('Scrolling jumps instantly');
 });
 
@@ -131,7 +131,7 @@ test('reflects external storage change for either key', async () => {
 
   chromeStub.storage.onChanged._listener?.(
     {
-      notionDisableSmoothScroll: { newValue: true } as chrome.storage.StorageChange,
+      nomotionDisableSmoothScroll: { newValue: true } as chrome.storage.StorageChange,
     },
     'sync',
   );

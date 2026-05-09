@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const BUNDLE = join(import.meta.dir, '..', 'dist', 'page-world.js');
-const TOGGLE_EVENT = '__notion_reduce_motion_toggle__';
+const TOGGLE_EVENT = '__nomotion_toggle__';
 
 beforeEach(() => {
   document.documentElement.innerHTML = '<head></head><body></body>';
-  delete (window as unknown as Record<string, unknown>).__notionReduceMotionInstalled;
+  delete (window as unknown as Record<string, unknown>).__nomotionInstalled;
 });
 
 function loadBundle(): void {
