@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Notion Presentation: Reduce Motion</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="card">
+      <header class="header">
+        <div class="title">Reduce slide motion</div>
+        <div class="subtitle">Notion presentation mode</div>
+      </header>
+
+      <label class="row" for="toggle">
+        <span class="row-label">
+          <span class="row-title">Enabled</span>
+          <span class="row-desc" id="status">Loading…</span>
+        </span>
+        <span class="switch">
+          <input type="checkbox" id="toggle" aria-describedby="status" />
+          <span class="slider" aria-hidden="true"></span>
+        </span>
+      </label>
+
+      <footer class="footer">
+        <a
+          class="link"
+          href="https://github.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          id="repo-link"
+          hidden
+          >Source</a
+        >
+        <span class="version" id="version"></span>
+      </footer>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
